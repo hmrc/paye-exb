@@ -25,6 +25,7 @@ import org.scalatestplus.mockito.MockitoSugar
 import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse}
 import uk.gov.hmrc.payeexb.connectors.{ClientExchangeConnector, ClientListConnector}
 import uk.gov.hmrc.payeexb.models.clientlist.*
+import uk.gov.hmrc.payeexb.models.SetNoticeOptionsRequest
 
 import scala.concurrent.Future
 
@@ -59,5 +60,15 @@ class ClientListServiceSpec extends AnyFreeSpec with Matchers with MockitoSugar 
 
       service.startClientListDownload("PAYE", "cred-id").futureValue.status mustBe 200
     }
+
+    "must set notice options through the client list connector" in {
+      val request = SetNoticeOptionsRequest(credentialId = "cred-id", irAgentId = "AB1234", setSubServices = "P6|P9|P9B", unsetSubServices = "P6B|SL12", timestamp = "2026-12-18T12:00:00Z",serviceName = "PAYE")
+
+      when(clientList.setNoticeOptions(eqTo(request))(any[HeaderCarrier]))
+        .thenReturn(Future.successful(HttpResponse(200)))
+
+      service.setNoticeOptions(request).futureValue.status mustBe 200
+    }
+
   }
 }

@@ -21,8 +21,9 @@ import play.api.libs.json.Json
 import play.api.libs.ws.JsonBodyWritables.*
 import uk.gov.hmrc.http.HttpReads.Implicits.*
 import uk.gov.hmrc.http.client.HttpClientV2
-import uk.gov.hmrc.http.{HeaderCarrier, StringContextOps}
+import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse, StringContextOps, UpstreamErrorResponse}
 import uk.gov.hmrc.payeexb.models.clientlist.*
+import uk.gov.hmrc.payeexb.models.SetNoticeOptionsRequest
 import uk.gov.hmrc.play.bootstrap.config.ServicesConfig
 
 import javax.inject.{Inject, Singleton}
@@ -58,6 +59,26 @@ class ClientListConnector @Inject()(http: HttpClientV2, config: ServicesConfig)(
       .recoverWith {
         case NonFatal(e) =>
           logger.error(s"[ClientListConnector][getAllClients] failed: ${e.getMessage}")
+          Future.failed(e)
+      }
+
+  def setNoticeOptions(request: SetNoticeOptionsRequest)(implicit hc: HeaderCarrier): Future[HttpResponse] =
+    http
+      .post(url"$basePath/set-notice-options")
+      .withBody(Json.toJson(request))
+      .execute[HttpResponse]
+      .flatMap { response =>
+        if (response.status >= 200 && response.status < 300) {
+          Future.successful(response)
+        } else {
+          Future.failed(
+            UpstreamErrorResponse(response.body, response.status, response.status)
+          )
+        }
+      }
+      .recoverWith {
+        case NonFatal(e) =>
+          logger.error(s"[ClientListConnector][setNoticeOptions] failed: ${e.getMessage}")
           Future.failed(e)
       }
 }

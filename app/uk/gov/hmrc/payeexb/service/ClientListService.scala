@@ -18,6 +18,7 @@ package uk.gov.hmrc.payeexb.service
 
 import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse}
 import uk.gov.hmrc.payeexb.connectors.{ClientExchangeConnector, ClientListConnector}
+import uk.gov.hmrc.payeexb.models.SetNoticeOptionsRequest
 import uk.gov.hmrc.payeexb.models.clientlist.*
 
 import javax.inject.{Inject, Singleton}
@@ -31,6 +32,9 @@ class ClientListService @Inject()(clientList: ClientListConnector, clientExchang
 
   def getAllClients(request: GetAllClientsRequest)(implicit hc: HeaderCarrier): Future[GetAllClientsResponse] =
     clientList.getAllClients(request)
+
+  def setNoticeOptions(request: SetNoticeOptionsRequest)(implicit hc: HeaderCarrier): Future[HttpResponse] =
+    clientList.setNoticeOptions(request)
 
   def startClientListDownload(service: String, credentialId: String)(implicit hc: HeaderCarrier): Future[HttpResponse] =
     clientExchange.startClientListDownload(service, credentialId)
