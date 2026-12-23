@@ -29,6 +29,7 @@ import play.api.libs.json.Json
 import uk.gov.hmrc.http.{HeaderCarrier, JsValidationException, UpstreamErrorResponse}
 import uk.gov.hmrc.payeexb.models.clientlist.*
 import uk.gov.hmrc.payeexb.utils.WireMockHelper
+import uk.gov.hmrc.payeexb.models.SetNoticeOptionsRequest
 
 class ClientListConnectorISpec
   extends AnyFreeSpec
@@ -60,6 +61,8 @@ class ClientListConnectorISpec
   private val stubClientsUrl  = "/paye-expenses-and-benefits-stub/clients/all"
   private val realStatusUrl   = "/paye-exb-client-list/client-list/status"
   private val realClientsUrl  = "/paye-exb-client-list/clients/all"
+  private val stubNoticeOptionsUrl = "/paye-expenses-and-benefits-stub/set-notice-options"
+  private val realNoticeOptionsUrl = "/paye-exb-client-list/set-notice-options"
 
   private val statusRequest  = ClientListStatusRequest("cred-id-1234", "PAYE", 14400)
   private val clientsRequest = GetAllClientsRequest("AB1234", "cred-id-1234", 0, 30, 0, "ASC")
@@ -67,6 +70,15 @@ class ClientListConnectorISpec
   private val client = PayeClient(1L, "Hedgehog Woodshop", Some("Trading"), 754, "KG12677", "754PA00012345", Some("REF1"), true)
 
   private val clientsResponse = GetAllClientsResponse(1, Seq(client), Seq("H"))
+
+  private val noticeOptionsRequest = SetNoticeOptionsRequest(
+    credentialId = "cred-id-1234",
+    irAgentId = "AB1234",
+    setSubServices = "P6|P9|P9B",
+    unsetSubServices = "P6B|SL12",
+    timestamp = "2026-11-25T12:00:00Z",
+    serviceName = "PAYE"
+  )
 
   private def stubPost(url: String, status: Int, body: String): Unit =
     server.stubFor(
@@ -211,6 +223,66 @@ class ClientListConnectorISpec
         server.stubFor(post(urlPathEqualTo(stubClientsUrl)).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)))
 
         connector.getAllClients(clientsRequest).failed.futureValue mustBe a[Throwable]
+      }
+    }
+
+    "setNoticeOptions" - {
+
+      "must successfully send notice options to the stub" in {
+        stubPost(stubNoticeOptionsUrl, 200, "")
+
+        connector.setNoticeOptions(noticeOptionsRequest).futureValue.status mustBe 200
+
+        server.verify(
+          1,
+          postRequestedFor(urlPathEqualTo(stubNoticeOptionsUrl))
+        )
+      }
+
+      "must send the request to the stub as JSON" in {
+        stubPost(stubNoticeOptionsUrl, 200, "")
+
+        connector.setNoticeOptions(noticeOptionsRequest).futureValue
+
+        server.verify(
+          1,
+          postRequestedFor(urlPathEqualTo(stubNoticeOptionsUrl))
+            .withHeader("Content-Type", containing("application/json"))
+            .withRequestBody(equalToJson(Json.toJson(noticeOptionsRequest).toString))
+        )
+      }
+
+      "must call paye-exb-client-list instead of the stub when stub-paye-exb-enabled is false" in {
+        stubPost(realNoticeOptionsUrl, 200, "")
+
+        withRealConnector { realConnector =>
+          realConnector.stubEnabled mustBe false
+
+          realConnector.setNoticeOptions(noticeOptionsRequest).futureValue.status mustBe 200
+
+          server.verify(1, postRequestedFor(urlPathEqualTo(realNoticeOptionsUrl)))
+          server.verify(0, postRequestedFor(urlPathEqualTo(stubNoticeOptionsUrl)))
+        }
+      }
+
+      Seq(400, 401, 403, 404, 500, 502, 503).foreach { status =>
+        s"must fail with an UpstreamErrorResponse when the stub returns $status" in {
+          stubPost(stubNoticeOptionsUrl, status, "")
+
+          val result = connector.setNoticeOptions(noticeOptionsRequest).failed.futureValue
+
+          result mustBe an[UpstreamErrorResponse]
+          result.asInstanceOf[UpstreamErrorResponse].statusCode mustBe status
+        }
+      }
+
+      "must fail when the stub cannot be reached" in {
+        server.stubFor(
+          post(urlPathEqualTo(stubNoticeOptionsUrl))
+            .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER))
+        )
+
+        connector.setNoticeOptions(noticeOptionsRequest).failed.futureValue mustBe a[Throwable]
       }
     }
   }
